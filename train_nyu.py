@@ -18,10 +18,7 @@ def count_parameters(model, grad):
     return sum(p.numel() for p in model.parameters() if p.requires_grad == grad)
 
 def nyuv_relative_improvement(cur, ref, key, eps=1e-8):
-    """
-    返回某个 NYUv2 指标相对 ref 的提升值。
-    正数表示变好，负数表示变差。
-    """
+
     higher_better = {
         "ss_miou",
         "ss_pixacc",
@@ -47,11 +44,7 @@ def nyuv_relative_improvement(cur, ref, key, eps=1e-8):
 
 
 def compute_nyuv_score(cur, ref):
-    """
-    NYUv2 综合评分。
-    按任务平均，而不是按 9 个指标直接平均，避免 Normal 的 5 个指标权重过大。
-    score 越大越好。
-    """
+
 
     seg_keys = ["ss_miou", "ss_pixacc"]
     depth_keys = ["de_abs", "de_rel"]
@@ -316,7 +309,7 @@ class MTLTrainer:
         if not osp.exists(res_path):
             os.makedirs(res_path)
         metrics_file_path = os.path.join(res_path, 'mtl_metrics.txt')
-        with open(metrics_file_path, 'w') as f:  # 清空已有内容
+        with open(metrics_file_path, 'w') as f:  
             f.write("Training Metrics Log\n")
             f.write("=" * 50 + "\n")
 
@@ -334,7 +327,7 @@ class MTLTrainer:
                     self.model.encoder.epochs = self.args.epochs
                     self.model.encoder.epoch = epoch 
             avg_train_loss, avg_task_losses = self.train_epoch()
-            # 打印并写入训练损失
+        
             train_loss_str = f"Epoch: {epoch}, avg_train_loss: {avg_train_loss:.4f}, "
             for task_id in avg_task_losses:
                 train_loss_str += f"loss_{task_id}: {avg_task_losses[task_id]:.4f}, "
@@ -345,7 +338,7 @@ class MTLTrainer:
             else:
                 avg_val_loss, metrics = self.valid_epoch(epoch)
                 val_info = f"avg_valid_loss: {avg_val_loss:.4f}"
-                # 第一次验证结果作为 reference，用于后续相对提升计算
+           
                 if epoch == 0:
                     reference_metrics = metrics.copy()
 
@@ -361,14 +354,14 @@ class MTLTrainer:
                     self.save_state(osp.join(self.res_path, "best_test.pth"))
 
             with open(metrics_file_path, 'a') as f:
-                # 写入训练损失
+         
                 f.write(train_loss_str.strip(', ') + ";\n")
 
-                # 写入验证损失（如果进行了验证）
+              
                 if 'Skipped' not in val_info:
                     f.write(f"{val_info}; ")
 
-                    # 写入评估指标
+          
                     if metrics:
                         f.write(", ".join([f"{k}: {v:.4f}" if isinstance(v, (float, int))
                                            else f"{k}: {str(v)}" for k, v in metrics.items()]) + ";\n")
@@ -401,9 +394,5 @@ if __name__ == "__main__":
     trainer.run_experiment()
 
 
-# pip install scipy cvxpy matplotlib seaborn tqdm
-
-# CUDA_VISIBLE_DEVICES=0 python train.py --benchmark vlcs_resnet50 --balancer ourbase --arch lora_soft_router --lora_layer 1 2 3 --lora_rank 4 4 4 8
-# CUDA_VISIBLE_DEVICES=0 python train.py --benchmark vlcs_resnet50 --balancer ourbase --arch lora_grad --lora_layer 1 3 --lora_rank 4 4 4 8
 
 
