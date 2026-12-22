@@ -18,9 +18,6 @@ import torch
 
 def count_params(model, exclude_distill=True):
     skip_keys = ["pca_proj", "gl_proj", "cls_proj", "map_to_high_dim"]
-
-    # 这个 fc 在 ResNet50_LoraSoftRouter 里不是最终任务分类头，
-    # 而且当前代码中输出也没有用于 decoders，所以可以作为训练/蒸馏辅助模块排除。
     skip_keys.append("encoder.fc")
 
     total = 0
@@ -162,14 +159,7 @@ class MTLTrainer:
 
         self.optimizer = self.benchmark.get_optim(self.model, args)
         self.scheduler = self.benchmark.get_scheduler(self.optimizer, args)
-        # 设置蒸馏参数
-        # if args.use_kd:
-        #     # 确保balancer已初始化
-        #     if hasattr(self.balancer, 'kd_weight'):
-        #         self.balancer.kd_weight = args.kd_weight
-        #         print(f"Knowledge distillation enabled with weight: {args.kd_weight}")
-        #     else:
-        #         print("Warning: Current balancer does not support knowledge distillation")
+
         self.teacher_model = ClipTeacherModel(device='cuda')
         self.teacher_model.eval()
 
@@ -188,7 +178,7 @@ class MTLTrainer:
             self.router = None
 
         if self.args.load_state:
-            print("加载权重")
+
 
             self.load_state(self.args.load_state)
 
@@ -298,7 +288,7 @@ class MTLTrainer:
             metrics = self.benchmark.evaluate_each_task(self.model, test_loader)
         else:
             metrics = self.benchmark.evaluate(self.model, test_loader)
-        # 评估教师模型
+
         # teacher_metrics = OfficeHomeEvaluator.evaluate_teacher(self.teacher_model, test_loader,device='cuda')
         return avg_val_loss, metrics
 
@@ -333,36 +323,20 @@ class MTLTrainer:
         if self.args.eval_only:
             self.valid_epoch()
             return
-        # if self.args.eval_only:
-        #     test_loader = torch.utils.data.DataLoader(
-        #         self.benchmark.datasets['valid'],
-        #         batch_size=self.args.test_batch,
-        #         shuffle=False,
-        #         num_workers=8,
-        #         pin_memory=True
-        #     )
-        #
-        #     self.model.eval()
-        #     measure_inference_cost(self.model, test_loader, device="cuda")
-        #     return
+
 
 
         res_path = osp.join(self.args.output_path, self.args.benchmark, self.args.balancer, self.args.arch, str(self.args.round))
         self.res_path = res_path
         if not osp.exists(res_path):
             os.makedirs(res_path)
-        # 创建日志文件
+       
         metrics_file_path = os.path.join(res_path, 'mtl_metrics.txt')
         # teacher_file_path = os.path.join(res_path, 'clip_metrics.txt')
-        with open(metrics_file_path, 'w') as f:  # 清空已有内容
+        with open(metrics_file_path, 'w') as f:  
             f.write("Training Metrics Log\n")
             f.write("=" * 50 + "\n")
 
-        # with open(teacher_file_path, 'w') as f:
-        #     f.write("Teacher Model Metrics Log\n")
-        #     f.write("=" * 50 + "\n")
-        #     f.write(f"Teacher Model: CLIP ViT-B/16\n")
-        #     f.write("=" * 50 + "\n\n")
 
         best_val_loss = np.inf
         best_acc = 0
@@ -378,7 +352,7 @@ class MTLTrainer:
                     self.model.encoder.epoch = epoch
             avg_train_loss, avg_task_losses = self.train_epoch()
 
-            # 打印并写入训练损失
+
             train_loss_str = f"Epoch: {epoch}, avg_train_loss: {avg_train_loss:.4f}, "
             for task_id in avg_task_losses:
                 train_loss_str += f"loss_{task_id}: {avg_task_losses[task_id]:.4f}, "
@@ -392,25 +366,14 @@ class MTLTrainer:
                 val_info = f"avg_valid_loss: {avg_val_loss:.4f}"
                 # print(f"Epoch: {epoch}, {val_info}")
 
-                # 构建评估指标字符串，打印学生指标
+ 
                 eval_str = ""
                 for k, v in metrics.items():
                     if isinstance(v, (float, int)):
                         eval_str += f"{k}: {v:.4f}, "
                     else:
-                        # 处理可能的非数值指标
+  
                         eval_str += f"{k}: {str(v)}, "
-
-                # print(eval_str.strip(', '))
-
-                # 打印教师指标
-                # teacher_str = ""
-                # for k, v in teacher_metrics.items():
-                #     if isinstance(v, (float, int)):
-                #         teacher_str += f"{k}: {v:.4f}, "
-                #     else:
-                #         teacher_str += f"{k}: {str(v)}, "
-                # print(f"Teacher Metrics: {teacher_str.strip(', ')}")
 
                 if avg_acc > best_acc:
                     best_acc = avg_acc
@@ -419,14 +382,12 @@ class MTLTrainer:
                     print(f"Save the model state")
                     self.save_state(osp.join(self.res_path, "best_test.pth"))
             with open(metrics_file_path, 'a') as f:
-                # 写入训练损失
+
                 f.write(train_loss_str.strip(', ') + ";\n")
 
-                # 写入验证损失（如果进行了验证）
                 if 'Skipped' not in val_info:
                     f.write(f"{val_info}; ")
 
-                    # 写入评估指标
                     if metrics:
                         f.write(", ".join([f"{k}: {v:.4f}" if isinstance(v, (float, int))
                                            else f"{k}: {str(v)}" for k, v in metrics.items()]) + ";\n")
@@ -434,11 +395,6 @@ class MTLTrainer:
                         f.write("no metrics;\n")
 
                     f.write("\n")
-
-            # 写入教师指标
-            # with open(teacher_file_path, 'a') as f:
-            #     f.write(f"Epoch {epoch}\n")
-            #     f.write(f"Validation Metrics: {teacher_str.strip(', ')}\n\n")
 
             self.scheduler.step()
             if 'router' in args.arch:
@@ -462,11 +418,5 @@ if __name__ == "__main__":
 
     trainer = MTLTrainer(args)
     trainer.run_experiment()
-
-
-# pip install scipy cvxpy matplotlib seaborn tqdm
-
-# CUDA_VISIBLE_DEVICES=0 python train.py --benchmark vlcs_resnet50 --balancer ourbase --arch lora_soft_router --lora_layer 1 2 3 --lora_rank 4 4 4 8
-# CUDA_VISIBLE_DEVICES=0 python train.py --benchmark vlcs_resnet50 --balancer ourbase --arch lora_grad --lora_layer 1 3 --lora_rank 4 4 4 8
 
 
